@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>CloudBox — Upload</title>
+  <link href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    body {
+      background: linear-gradient(135deg,#141e30 0%, #243b55 100%);
+      color: #e6eef8;
+      font-family: 'Inter', system-ui, Arial;
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .cloudbox-title {
+      font-size: 4rem;
+      font-weight: 900;
+      margin-bottom: 24px;
+      letter-spacing: 2px;
+      text-align: center;
+      background: linear-gradient(87deg,#60a5fa 10%, #a21caf 70%, #fbbf24 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-fill-color: transparent;
+      text-shadow: 0 8px 40px #1e293b80;
+      animation: popUp 1.2s cubic-bezier(.67,.43,.86,.97) both;
+    }
+    @keyframes popUp {
+      0% { opacity:0; transform:scale(0.7);}
+      80% { opacity:1; transform:scale(1.05);}
+      100% { opacity:1; transform:scale(1);}
+    }
+    .card {
+      background: rgba(20,30,48,0.88);
+      border: 1.5px solid #26334d99;
+      box-shadow: 0 10px 36px #18181b40;
+    }
+    .drop {
+      background: linear-gradient(90deg,rgba(120,119,198,.08),rgba(56,189,248,.04));
+      border: 2px dashed #64748b;
+      transition: background 0.25s, border-color 0.18s;
+      cursor: pointer;
+    }
+    .drop.drag {
+      background: linear-gradient(90deg,#0284c7cc,#f472b6cc);
+      border-color: #a21caf;
+    }
+    .btn {
+      background: #6366f1;
+      color: white;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-weight: 500;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #7c3aed; }
+    /* Responsive adjust */
+    @media (max-width:600px){
+      .cloudbox-title { font-size: 2.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="min-h-screen flex flex-col justify-center items-center px-2">
+    <div class="w-full flex flex-col items-center justify-center mt-10 mb-4">
+      <div class="cloudbox-title">cloudbox</div>
+    </div>
+    <div class="w-full max-w-2xl card p-6">
+      <header class="flex justify-between items-center mb-5">
+        <div></div>
+        <button id="refresh" class="btn">Refresh</button>
+      </header>
+      <div id="dropzone" class="drop py-10 mb-4">
+        <p class="text-xl font-semibold mb-2">Drag &amp; drop files here</p>
+        <p class="text-sm text-gray-400 mb-2">or click to select</p>
+        <input id="fileInput" type="file" style="display:none" multiple />
+      </div>
+      <div id="status" class="mb-2 text-sm text-blue-200"></div>
+      <div id="files" class="mt-4"></div>
+    </div>
+  </main>
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const status = document.getElementById('status');
+const filesDiv = document.getElementById('files');
+const refresh = document.getElementById('refresh');
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', e => { dropzone.classList.remove('drag'); });
+dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('drag'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+refresh.addEventListener('click', listFiles);
+
+async function handleFiles(list) {
+  for (const f of list) {
+    await uploadFile(f);
+  }
+  await listFiles();
+}
+
+function uploadFile(file) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('file', file);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/upload', true);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        status.innerText = `Uploading ${file.name} — ${Math.round((e.loaded/e.total)*100)}%`;
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        status.innerText = `Uploaded ${file.name}`;
+        resolve(JSON.parse(xhr.response));
+      } else {
+        status.innerText = `Upload failed: ${xhr.statusText}`;
+        reject(xhr.response);
+      }
+    };
+    xhr.onerror = () => { status.innerText = 'Upload error'; reject(); };
+    xhr.send(form);
+  });
+}
+
+async function listFiles() {
+  try {
+    const res = await fetch('/list-files');
+    const data = await res.json();
+    filesDiv.innerHTML = '';
+    if (!data || data.length === 0) {
+      filesDiv.innerHTML = '<div class="text-gray-400">No files yet</div>';
+      return;
+    }
+    data.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'flex items-center justify-between bg-gray-800 p-3 rounded mb-3';
+      el.innerHTML = `<div><div class="font-medium">${item.filename}</div><div class="text-sm text-gray-400">${Math.round(item.size/1024)} KB • ${new Date(item.lastModified).toLocaleString()}</div></div><div><a class="btn" href="/files/${encodeURIComponent(item.filename)}">Download</a></div>`;
+      filesDiv.appendChild(el);
+    });
+  } catch (e) {
+    filesDiv.innerHTML = '<div class="text-red-400">Error loading files</div>';
+  }
+}
+listFiles();
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CloudBox - Local</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width:900px; margin:40px auto; }
+    .dropzone { border:2px dashed #888; padding:40px; text-align:center; border-radius:8px; }
+    .files { margin-top:20px; }
+    .file { padding:8px 0; border-bottom:1px solid #eee; display:flex; justify-content:space-between; }
+    .progress { width:100%; background:#f3f3f3; height:8px; border-radius:4px; overflow:hidden; margin-top:8px; }
+    .bar { height:8px; width:0%; background:#4caf50; }
+  </style>
+</head>
+<body>
+  <h1>CloudBox - Local Storage</h1>
+  <div class="dropzone" id="dropzone">
+    <p>Drag & drop files here or click to choose.</p>
+    <input type="file" id="fileInput" style="display:none" />
+    <div id="status"></div>
+  </div>
+  <div class="files" id="files"></div>
+
+  <script>
+    const dz = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const status = document.getElementById('status');
+    const filesDiv = document.getElementById('files');
+
+    dz.addEventListener('click', () => fileInput.click());
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.style.background = '#f7fff7'; });
+    dz.addEventListener('dragleave', (e) => { dz.style.background = ''; });
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dz.style.background = '';
+      const files = e.dataTransfer.files;
+      uploadFiles(files);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      uploadFiles(e.target.files);
+    });
+
+    async function uploadFiles(fileList) {
+      for (const file of fileList) {
+        await uploadFile(file);
+      }
+      listFiles();
+    }
+
+    async function uploadFile(file) {
+      const form = new FormData();
+      form.append('file', file);
+      status.innerText = 'Uploading ' + file.name;
+      const res = await fetch('/upload', { method: 'POST', body: form });
+      const data = await res.json();
+      status.innerText = 'Uploaded: ' + data.filename;
+    }
+
+    async function listFiles() {
+      const res = await fetch('/files');
+      const data = await res.json();
+      filesDiv.innerHTML = '';
+      data.forEach(f => {
+        const div = document.createElement('div');
+        div.className = 'file';
+        div.innerHTML = '<div>' + f.filename + ' (' + Math.round(f.size/1024) + ' KB)</div>' +
+                        '<div><a href="/files/' + encodeURIComponent(f.filename) + '">Download</a></div>';
+        filesDiv.appendChild(div);
+      });
+    }
+
+    // initial list
+    listFiles();
+  </script>
+</body>
+</html>

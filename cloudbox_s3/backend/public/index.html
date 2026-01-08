@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CloudBox — Upload to S3</title>
+  <link href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css" rel="stylesheet">
+  <link href="https://unpkg.com/filepond/dist/filepond.css" rel="stylesheet">
+  <link href="https://unpkg.com/filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css" rel="stylesheet">
+  <style>body{background:linear-gradient(180deg,#0f1724,#071024);min-height:100vh;color:#e6eef8}</style>
+</head>
+<body class="antialiased">
+  <div class="max-w-4xl mx-auto p-6">
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-3xl font-extrabold">CloudBox</h1>
+        <p class="text-gray-400">Beautiful S3-ready file uploads</p>
+      </div>
+      <div>
+        <button id="refresh" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded">Refresh List</button>
+      </div>
+    </header>
+
+    <section class="bg-gray-900 bg-opacity-40 rounded-lg p-6 mb-6">
+      <input type="file" id="fileInput" multiple />
+      <p class="text-gray-400 mt-2">Drag & drop files or click to select. Files will upload to your S3 bucket when configured.</p>
+      <div class="mt-4" id="uploadStatus"></div>
+    </section>
+
+    <section class="bg-gray-900 bg-opacity-30 rounded-lg p-6">
+      <h2 class="text-xl font-semibold mb-4">Files</h2>
+      <div id="files" class="space-y-3"></div>
+    </section>
+  </div>
+
+  <script src="https://unpkg.com/filepond-plugin-file-encode/dist/filepond-plugin-file-encode.js"></script>
+  <script src="https://unpkg.com/filepond-plugin-file-validate-type/dist/filepond-plugin-file-validate-type.js"></script>
+  <script src="https://unpkg.com/filepond-plugin-image-preview/dist/filepond-plugin-image-preview.js"></script>
+  <script src="https://unpkg.com/filepond/dist/filepond.js"></script>
+  <script>
+    // setup FilePond
+    FilePond.registerPlugin(FilePondPluginFileValidateType, FilePondPluginImagePreview);
+    const inputElement = document.getElementById('fileInput');
+    const pond = FilePond.create(inputElement, {
+      allowMultiple: true,
+      server: {
+        process: {
+          url: '/upload',
+          method: 'POST',
+          withCredentials: false,
+          onload: (response) => { listFiles(); return response; },
+          onerror: (response) => { console.error(response); },
+        }
+      }
+    });
+
+    const filesDiv = document.getElementById('files');
+    const refresh = document.getElementById('refresh');
+    refresh.addEventListener('click', listFiles);
+
+    async function listFiles(){
+      try {
+        const res = await fetch('/files');
+        const data = await res.json();
+        filesDiv.innerHTML = '';
+        if (!data || data.length===0) { filesDiv.innerHTML = '<div class="text-gray-400">No files yet</div>'; return; }
+        data.forEach(item => {
+          const el = document.createElement('div');
+          el.className = 'flex items-center justify-between bg-gray-800 p-3 rounded';
+          el.innerHTML = `<div class="flex items-center gap-4"><div class="w-12 h-12 bg-gray-700 rounded flex items-center justify-center text-sm">${item.filename.slice(0,2).toUpperCase()}</div><div><div class="font-medium">${item.filename}</div><div class="text-sm text-gray-400">${Math.round(item.size/1024)} KB • ${new Date(item.lastModified).toLocaleString()}</div></div></div><div><a class="bg-indigo-600 px-3 py-2 rounded text-white" href="/files/${encodeURIComponent(item.filename)}">Download</a></div>`;
+          filesDiv.appendChild(el);
+        });
+      } catch(e){ console.error(e); filesDiv.innerHTML = '<div class="text-red-400">Error loading files</div>'; }
+    }
+
+    listFiles();
+  </script>
+</body>
+</html>
